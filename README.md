@@ -1,89 +1,85 @@
-# Idrok — adaptiv ta’lim demo sayti
+# Idrok
 
-Mustaqil Node.js serverida ishlaydigan nusxa. Saytga kirishda ChatGPT hisobi yoki ChatGPT plaginlari talab qilinmaydi. Bu paketning o‘zi domen yaratmaydi: internet manzili hostingga joylangandan keyin beriladi.
+Uzbek-language adaptive mathematics platform built with React, Vite, Node.js and PostgreSQL. The original lessons and questions are imported once by the catalog migration. Subjects, lesson content, questions, test definitions, branding and learning settings are managed in the administrator workspace. No runtime subject list or question bank is embedded in the application.
 
-## Nimalar tayyor?
+The Node server serves the frontend and a same-origin API. A separate backend deployment is unnecessary for this stage. Database credentials, password hashes, answer keys, authorization and scoring stay on the server. The browser never connects directly to PostgreSQL.
 
-- O‘zbekcha kirish oynasi va telefon/kompyuterga mos interfeys.
-- 4 mavzu: algebra, kasrlar, geometriya va funksiyalar; 72 ta savol.
-- 8 savollik diagnostika, darajaga mos mashqlar va javoblarning izohi.
-- O‘quv yo‘li, XP, natijalar, CSV eksporti va namunaviy o‘qituvchi paneli.
-- Serverda tekshiriladigan demo login; 8 soatlik imzolangan HttpOnly sessiya.
+## Included behavior
 
-Natijalar shu brauzerning localStorage xotirasida saqlanadi; qurilmalar o‘rtasida almashilmaydi. O‘qituvchi jadvalidagi guruh — namuna. Bu demo haqiqiy imtihonlarni nazorat qilish yoki o‘zgartirib bo‘lmaydigan baholarni saqlash tizimi emas.
+- Registration creates individual student accounts with empty progress. Public registration is disabled by default and can be enabled through `REGISTRATION_OPEN=true`.
+- Passwords use salted scrypt; revocable, random sessions last eight hours and use HttpOnly, SameSite=Strict cookies, with Secure on HTTPS.
+- Settings, quiz history, XP and mastery persist in PostgreSQL. Answers are checked on the server; concurrent/repeated submissions cannot grant extra XP.
+- Administrators have a separate management workspace for creating, editing and deleting subjects, questions, tests and user accounts, publishing content, configuring site settings, and inspecting progress. Permission and password changes revoke the affected account's sessions. Administrators cannot demote, disable or delete themselves.
+- Password changes require the current password and revoke other sessions.
+- Daily goals and activity use Asia/Tashkent. New attempts record answer selections, question snapshots, response times and total elapsed time. Administrators can inspect completed, active and unfinished attempts, filter history, and review each answer. Previous records retain their recorded totals; missing historical selections/timings are not fabricated. Learner totals include the full completed history.
 
-## Kompyuterda darhol tekshirish
+The old shared account and browser-local sample results are intentionally not imported. Users create new accounts. Email ownership verification, forgotten-password email, MFA and class enrollment are not implemented. Leave registration closed until the intended account onboarding policy is agreed.
 
-1. Node.js 24 LTS o‘rnating: https://nodejs.org/
-2. ZIP arxivni to‘liq oching.
-3. Windows’da `ISHGA-TUSHIRISH.cmd` faylini ishga tushiring. Demo hisob oldindan sozlangan: login — `mr.eshimbetov@gmail.com`, parol — suhbatda belgilagan demo parolingiz.
-4. Server ishlagach brauzerda http://localhost:3000 ni oching.
+## Local development
 
-Paketdagi `dist` papkasi tayyor yig‘ilgan. Mahalliy tekshirishda avval paketlarni o‘rnatish shart emas. Terminal orqali:
+Use Node.js 24 LTS (Node 22.13+ is supported) and PostgreSQL 16+. Configuration is loaded from the ignored local `.env`. Start from `.env.example` when creating a new local configuration.
 
 ```sh
-npm run setup
+npm ci
+```
+
+Configure `.env` with `HOST=127.0.0.1`, `PORT=3000`, `APP_ORIGIN=http://localhost:3000` and your local PostgreSQL connection settings. The database must already exist. `npm run dev` checks the connection and applies missing migrations when the database user has schema permissions.
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`; `ADMIN_NAME` is optional. Quote passwords containing `#` or spaces. The server creates the configured administrator automatically and synchronizes password changes on startup. Changing that password revokes the administrator's old sessions. Existing student or disabled accounts are not silently promoted or re-enabled. Leave the admin fields empty to manage accounts through the application alone. Passwords remain hashed in PostgreSQL; plaintext credentials stay in the ignored `.env` and are never exposed to the frontend.
+
+```sh
+npm run dev
+```
+
+This starts the API and Vite together on the configured `PORT`. Open the URL printed in the terminal. No second server, proxy port or prebuilt frontend is needed. `.env` values take precedence over inherited shell settings in development. Saving `.env` restarts the local server automatically; refresh the page if its port changed. Frontend changes retain Vite hot reload. Restart the command after backend source changes.
+
+For a built local preview:
+
+```sh
+npm run build
 npm start
 ```
 
-Sozlash yordamchisi `.env` yaratadi va sessiya uchun yangi tasodifiy kalit beradi. Parol brauzerga yuboriladigan dasturga kiritilmagan; server konfiguratsiyasida uning tuzlangan PBKDF2 xeshi bor. Hisobni keyin o‘zgartirish uchun hostingda `IDROK_DEMO_EMAIL` va `IDROK_DEMO_PASSWORD` muhit o‘zgaruvchilarini kiriting. `.env` faylini GitHub’ga yuklamang.
+Sessions use random 256-bit tokens stored as SHA-256 hashes in the database. No `SESSION_SECRET` setting is needed. The hash format changed from the previous implementation, so previously issued sessions require signing in again.
 
-## Plaginsiz bepul onrender.com manziliga joylash
+## Code formatting
 
-Bu qadamlar odatiy brauzer orqali bajariladi. GitHub va Render hisoblari kerak; ChatGPT bilan ulash talab qilinmaydi.
-
-1. https://github.com/new orqali yangi repository yarating. Arxiv ichidagi loyiha fayllarini repository ildiziga yuklang. `.env` va `node_modules` ni yuklamang. `render.yaml` hamda `package-lock.json` ildizda bo‘lsin.
-2. https://dashboard.render.com/ ga kiring.
-3. **New → Blueprint** tanlab, repository’ni ulang.
-4. Demo hisob oldindan sozlangan. Sessiya kaliti avtomatik yaratiladi:
-
-| Sozlama | Qiymat |
-| --- | --- |
-| Demo login | `mr.eshimbetov@gmail.com` |
-| Demo parol | Suhbatda siz belgilagan demo parol; serverda PBKDF2 xeshi saqlangan |
-| `IDROK_DEMO_SESSION_SECRET` | Blueprint avtomatik yaratadi |
-
-5. Hisoblash tarifi **Free** ekanini tekshiring. Paketda `plan: free` belgilangan; ma’lumotlar bazasi talab qilinmaydi.
-6. Deploy tugagach Render ko‘rsatgan `https://…onrender.com` manzilini oching va demo hisob bilan kiring.
-
-`idrok-adaptiv-demo` — xizmat uchun taklif qilingan nom. Yakuniy manzilning bo‘shligi bu paket bilan tekshirilmagan va u hali band qilinmagan.
-
-Blueprint o‘rniga **New → Web Service** orqali ham joylash mumkin:
-
-| Maydon | Qiymat |
-| --- | --- |
-| Language | Node |
-| Build Command | `npm ci --include=dev && npm run build` |
-| Start Command | `npm start` |
-| Health Check Path | `/health` |
-| Instance Type | Free |
-| `NODE_VERSION` | `24.22.1` |
-
-Bu usulda `IDROK_DEMO_SESSION_SECRET` o‘zgaruvchisini **Environment** bo‘limida qo‘lda qo‘shing. Demo hisobning login-paroli oldindan sozlangan. Sessiya kalitini quyidagicha yarating va chiqqan qiymatni `IDROK_DEMO_SESSION_SECRET` ga qo‘ying:
+Use the pinned Prettier version and repository configuration for TypeScript, JavaScript, JSX, CSS, HTML, SVG, JSON, YAML and Markdown:
 
 ```sh
-node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+npm run format
+npm run format:check
 ```
 
-Render avtomatik taqdim etadigan `RENDER_EXTERNAL_URL` HTTPS sessiyalar uchun ishlatiladi. Keyin o‘z domeningizni ulasangiz, `APP_ORIGIN` ni o‘sha domenning to‘liq `https://...` manziliga o‘zgartiring.
+The style uses two-space indentation, single quotes, semicolons, LF line endings and a 100-column target. Keep state declarations separate and use explicit blocks for conditions and loops. Generated files, dependencies and credentials are excluded. SQL queries use multiline strings where needed for readability.
 
-Bepul Render web-xizmati 15 daqiqa foydalanilmaganda uyquga ketadi; keyingi ochilish taxminan bir daqiqa olishi mumkin. Bepul tarifning joriy limitlari: https://render.com/docs/free
+Shared branded controls and quiz presentation live in `src/app/components/`; administration editors and progress views live in `src/app/management/`. Content is read from PostgreSQL and unpublished data is excluded from the learner catalog. Change reports are delivered directly in chat.
 
-## Kodni o‘zgartirish va tekshirish
+## Verification
 
 ```sh
-npm ci --include=dev
 npm run build
+npm test
+npm audit
+```
+
+Tests use real PostgreSQL in an isolated temporary cluster. Put `initdb` and `pg_ctl` on PATH or set `PG_BIN` to their directory. On Windows, for example:
+
+```powershell
+$env:PG_BIN='C:\Program Files\PostgreSQL\16\bin'
 npm test
 ```
 
-`src/app/` — interfeys va savollar; `lib/demo-session.ts` — demo kirish; `server.mjs` — Node serveri; `render.yaml` — joylash sozlamalari.
+Alternatively, set `TEST_DATABASE_URL` to a PostgreSQL owner connection with database/role creation permissions. Tests create and drop a uniquely named `idrok_test_*` database; the dedicated test role may remain on that test server. Never use a production connection. The suite covers restricted database privileges, account isolation, CSRF, body limits, session expiry/revocation, role escalation, scoring, retries, registration closure and shared throttling.
 
-Tekshiruvlar: TypeScript va production build; to‘g‘ri/noto‘g‘ri kirish; sessiya imzosi va muddati; boshqa manbadan so‘rovni rad qilish; HTTPS cookie; chiqish; statik fayllar; maxfiy fayllarni berkitish.
+## Native production deployment
 
-Rasmiy yo‘riqnomalar (2026-11-10 da tekshirilgan):
+Run the application with Node.js under the VPS service manager, using a dedicated operating-system account. Build with `npm ci` and `npm run build`, apply migrations with the database owner, and run `npm start` with a restricted runtime database role.
 
-- https://render.com/docs/blueprint-spec
-- https://render.com/docs/deploy-node-express-app
-- https://render.com/docs/environment-variables
-- https://render.com/docs/free
+Set `NODE_ENV=production`, `APP_ORIGIN=https://your-domain`, and the appropriate `HOST` and `PORT` in the server environment or `.env`. Terminate HTTPS at the server's reverse proxy. Keep the Node port and PostgreSQL port private. Enable `TRUST_PROXY=1` only when a trusted proxy replaces forwarded client addresses and direct access to Node is blocked.
+
+Use `DATABASE_SSL=verify-full` and `DATABASE_CA` when connecting to a remote database. Keep local database transport on loopback. Health is available at `/health` and returns 503 when PostgreSQL is unavailable.
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the private server environment or `.env` to create/synchronize the administrator on startup. `ADMIN_NAME` is optional. The explicit `npm run admin:create` command uses the same configuration. Names must contain 1–28 characters and passwords 12–128 characters. There is no default password or public bootstrap endpoint.
+
+Keep encrypted database backups outside the repository and test restores. Password changes and account permission updates revoke the affected sessions. Update the database role password before changing `DB_PASSWORD` in `.env`.

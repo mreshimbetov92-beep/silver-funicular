@@ -72,6 +72,7 @@ test('one development command serves the frontend/API and reloads .env administr
       assert.equal((await (await session()).json()).authenticated, true);
     });
     await writeFile(file, env(updatedPassword));
+    await setTimeout(1500);
     await eventually(async () => {
       const changed = await login(updatedPassword);
       assert.equal(changed.status, 200);

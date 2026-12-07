@@ -1,0 +1,26 @@
+# New service example. Do not replace/restart a live service until its database
+# has been exported, imported, and verified. See FREE_STORAGE_UZ.md.
+services:
+  - type: web
+    name: idrok-math-turso
+    runtime: node
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: APP_ORIGIN
+        sync: false
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: IDROK_REQUIRE_REMOTE_DB
+        value: "1"
+      - key: IDROK_MAX_STORAGE_MB
+        value: "2048"
+      - key: IDROK_TRUST_PROXY
+        value: "1"

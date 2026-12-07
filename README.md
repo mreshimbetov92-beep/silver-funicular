@@ -1,6 +1,13 @@
-# Idrok 3.5 — Talabalar ishlari va Overleaf ulanishi
+# Idrok 3.6.1 — O‘qituvchi guruhlari va bepul tashqi baza
 
-Idrok 3.4 yangilandi. ZIP ichida tahrirlanadigan kod (`src`, `lib`), tayyor sayt (`dist`), testlar va namunalar bor. Bu mustaqil Node.js ilovasi: ChatGPT hisobi yoki plagini talab qilinmaydi. ZIPni olish internetga deploy qilish degani emas.
+3.6: ro‘yxatdan o‘tishda talaba/o‘qituvchi roli, guruh kodi orqali biriktirish,
+faqat biriktirilgan talabalarni ko‘radigan o‘qituvchi paneli va barcha talabalarni
+boshqaradigan admin. 3.6.1: Render Free uchun Turso libSQL ulanishi, to‘liq SQLite
+snapshoti va ko‘chirilgan ma’lumotlarni tekshirish. Ulash tartibi:
+[FREE_STORAGE_UZ.md](FREE_STORAGE_UZ.md). Kod tayyorligi jonli sayt yangilanganini
+anglatmaydi; mavjud hisoblar tekshirilgan holda ko‘chirilishi kerak.
+
+Repozitoriyda tahrirlanadigan kod (`src`, `lib`), testlar va namunalar bor. Deploydan oldin `npm ci --include=dev && npm run build` bajariladi. Bu mustaqil Node.js ilovasi: ChatGPT hisobi yoki plagini talab qilinmaydi. ZIPni olish internetga deploy qilish degani emas.
 
 ## Tez ishga tushirish
 
@@ -16,7 +23,7 @@ npm run setup
 npm start
 ```
 
-Tayyor `dist` uchun `npm ci` talab qilinmaydi. Serverni yopish — terminalda Ctrl+C. Boshqa kompyuterdan foydalanish uchun ilovani HTTPS va doimiy diskli hostingga joylashtirish kerak.
+Yangi versiya uchun `npm ci --include=dev && npm run build` bajaring. Serverni yopish — terminalda Ctrl+C. Boshqa kompyuterdan foydalanish uchun ilovani HTTPS va doimiy diskli hostingga joylashtirish kerak.
 
 ## Administrator va umumiy materiallar
 
@@ -146,7 +153,7 @@ Bu Idrokning ichki viktorinasi: Kahoot akkaunti/API talab qilinmaydi, Kahootdan 
 
 Maqsad mavzusi bajarilmagan bo‘lsa avval u, aks holda past o‘zlashtirishli mavzu tavsiya qilinadi. Mashq darajasi <45% da 1, 45–74% da 2, >=75% da 3. Javob darajani 1 pog‘ona oshiradi/pasaytiradi. Har mashg‘ulotda savol takrorlanmaydi, yetishmaydigan daraja o‘rniga mavjud eng yaqin daraja olinadi. Bu qoidalarga asoslangan adaptiv algoritm; psixometrik kalibrlangan imtihon yoki o‘qitilgan bashorat modeli emas.
 
-O‘qituvchi/talaba rejimlari hozir **o‘z hisobingizdagi ish rejimlari**. Jonli viktorina boshlovchisi o‘z xonasidagi qatnashchilar natijalarini ko‘radi. Administrator barcha talabalarning saqlangan natija va ishlarini ko‘radi. Oddiy o‘qituvchi rejimi admin huquqini bermaydi. O‘zgartirib bo‘lmaydigan rasmiy baholar bazasi yoki proktoring mavjud emas.
+Ro‘yxatdan o‘tishda **talaba** yoki **o‘qituvchi** roli tanlanadi. O‘qituvchi faqat guruh kodi yoki admin orqali biriktirilgan talabalarining natija va ishlarini ko‘radi. Jonli viktorina boshlovchisi o‘z xonasidagi qatnashchilar natijalarini ko‘radi. Administrator barcha talabalarning saqlangan natija va ishlarini ko‘radi. Oddiy o‘qituvchi rejimi admin huquqini bermaydi. O‘zgartirib bo‘lmaydigan rasmiy baholar bazasi yoki proktoring mavjud emas.
 
 ## Grafik, PDF va SI
 
@@ -159,7 +166,7 @@ SIga faqat **SIga yuborish** bosilganda savol, tanlangan PDF parchalari va foyda
 
 ## Ma’lumotlarni saqlash va zaxira
 
-Hisoblar, profil, mavzu/savollar, model, grafik/LaTeX sozlamalari, fayllar va ish yozuvlari **serverdagi SQLite** bazasiga saqlanadi: `IDROK_DATA_DIR/idrok.sqlite` (standart `data/`). Bir xil hostingdagi hisobga boshqa brauzerdan kirilganda ma’lumotlar olinadi. Shaxsiy natijalar va hisoblar ajratilgan; adminning o‘quv materiallari umumiy kutubxonada boshqa hisoblarga ham ko‘rinadi.
+Turso sozlanmagan mahalliy rejimda hisoblar, profil, mavzu/savollar, model, grafik/LaTeX sozlamalari, fayllar va ish yozuvlari **serverdagi SQLite** bazasiga saqlanadi: `IDROK_DATA_DIR/idrok.sqlite` (standart `data/`). Bir xil hostingdagi hisobga boshqa brauzerdan kirilganda ma’lumotlar olinadi. Shaxsiy natijalar va hisoblar ajratilgan; adminning o‘quv materiallari umumiy kutubxonada boshqa hisoblarga ham ko‘rinadi.
 
 Yuqoridagi saqlash holatini kuzating. Bir hisob ikki oynada o‘zgartirilsa eski nusxa yangisini ustidan yozmaydi: zaxira olish va sahifani yangilash taklif qilinadi. Tarmoq xatosida qayta saqlash yoki **Zaxira olib chiqish** bor. Holat JSON zaxirasi fayllarni o‘z ichiga olmaydi va avtomatik to‘liq tiklash vositasi emas; mavzu/savollar uchun o‘z JSON importi mavjud. Fayllarni alohida yuklab oling.
 
@@ -175,7 +182,7 @@ Limitlar: hisobga 200 ish, 250 fayl, 100 MB; faylga 20 MB. Server fayllari jami 
 
 Loyiha ildizida `package.json`, `package-lock.json`, `src`, `lib`, `scripts`, `tests`, `tex`, `examples`, `private`, `public`, `licenses` va `dist` bo‘lsin. `.env`, `data`, `node_modules`ni Gitga yubormang. Build: `npm ci --include=dev && npm run build`; start: `npm start`; health: `/health`; Node 24.
 
-**Doimiy hisoblar uchun doimiy disk zarur.** VPS yoki boshqa persistent volume’da `IDROK_DATA_DIR`ni belgilang. HTTPS proksi ortida `APP_ORIGIN=https://sizning-domeningiz`ni aniq kiriting. Ishonchli proksi haqiqiy IPni o‘zi o‘rnatsa `IDROK_TRUST_PROXY=1`; aks holda yoqmang. Proksi ortida bu sozlama yo‘q bo‘lsa kirish urinishlari limiti hamma foydalanuvchiga umumiy bo‘lishi mumkin.
+**Doimiy hisoblar uchun tashqi baza yoki doimiy disk zarur.** Bepul Turso varianti uchun `FREE_STORAGE_UZ.md` va `render-free-turso.example.yaml`ni ko‘ring. VPS yoki boshqa persistent volume’da `IDROK_DATA_DIR`ni belgilang. HTTPS proksi ortida `APP_ORIGIN=https://sizning-domeningiz`ni aniq kiriting. Ishonchli proksi haqiqiy IPni o‘zi o‘rnatsa `IDROK_TRUST_PROXY=1`; aks holda yoqmang. Proksi ortida bu sozlama yo‘q bo‘lsa kirish urinishlari limiti hamma foydalanuvchiga umumiy bo‘lishi mumkin.
 
 `render.yaml` — **bepul vaqtinchalik sinov** uchun. Render Free lokal fayl tizimi qayta ishga tushish/deploy/uyquda yo‘qoladi; unda bu SQLite bazasi va ishlar doimiy saqlanmaydi. Uni haqiqiy foydalanuvchi fayllari uchun ishlatmang. `render-persistent.example.yaml` — foydalanuvchi pulli doimiy diskni tanlagandagina qo‘llaydigan alohida namuna; hech qanday xizmat avtomatik sotib olinmagan yoki deploy qilinmagan. Render’da `RENDER_EXTERNAL_URL` standart origin bo‘ladi, maxsus domen uchun `APP_ORIGIN` kerak.
 

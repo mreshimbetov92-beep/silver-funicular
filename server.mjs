@@ -20,11 +20,11 @@ const baseHeaders = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob: https://www.geogebra.org https://embed.kahoot.it https://www.desmos.com https://desmos.com https://phet.colorado.edu https://docs.google.com https://www.wolframcloud.com https://wolframcloud.com; font-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.overleaf.com/docs"
 };
 
-export function createAppServer(environment = process.env) {
+export function createAppServer(environment = process.env, accountOptions) {
   const port = Number(environment.PORT || 3000);
   // Use the configured public origin so HTTPS cookies and CSRF checks also work behind Render's proxy.
   const origin = new URL(environment.APP_ORIGIN || environment.RENDER_EXTERNAL_URL || `http://localhost:${port}`).origin;
-  const accounts=createAccounts(environment), handleWorkspace=createWorkspaceHandler(accounts,environment);
+  const accounts=createAccounts(environment,accountOptions), handleWorkspace=createWorkspaceHandler(accounts,environment);
   const handleShared=createSharedHandler(accounts),handleStudents=createStudentMonitor(accounts),handleClassroom=createClassroomHandler(accounts);
   const handleLive=createLiveQuiz(accounts,environment),handleTex=createTexHandler(accounts,environment);
   const handleAI = createAIHandler(environment,fetch,request=>Promise.resolve(!!accounts.user(request)));
@@ -37,6 +37,8 @@ export function createAppServer(environment = process.env) {
       const pathname = decodeURIComponent((req.url || '/').split('?')[0]);
       if (pathname === '/health') {
         if (!['GET', 'HEAD'].includes(req.method)) return send(405, '', { Allow: 'GET, HEAD' });
+        try{accounts.db.prepare('SELECT 1 AS ready').get()}
+        catch{return send(503,JSON.stringify({status:'database_unavailable'}),{'Content-Type':'application/json'})}
         return send(200, JSON.stringify({ status:'ok' }), { 'Content-Type':'application/json' });
       }
       if(pathname.startsWith('/api/')) {

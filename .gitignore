@@ -4,3 +4,9 @@ dist/
 .env.*
 !.env.example
 *.log
+
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db

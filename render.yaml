@@ -1,5 +1,6 @@
 # Temporary free TEST deployment only. Local SQLite/files are lost on restart.
-# For real accounts, use a persistent host or the paid disk example below.
+# For real accounts, see render-free-turso.example.yaml (free external database)
+# or render-persistent.example.yaml (paid disk).
 # See README.md before deploying.
 services:
   - type: web

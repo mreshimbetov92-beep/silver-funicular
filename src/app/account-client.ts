@@ -1,5 +1,5 @@
 import type {FileInfo} from '../shared/work-types';
-export type AccountUser={id:string;email:string;name:string;emailVerified:boolean;role?:'admin'|'student'};
+export type AccountUser={id:string;email:string;name:string;emailVerified:boolean;role?:'admin'|'teacher'|'student'};
 export async function api<T=any>(path:string,method='GET',body?:unknown):Promise<T>{
  const response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await response.json();if(!response.ok){const e=new Error(data.error||'Server bilan aloqa xatosi.') as Error&{status:number};e.status=response.status;throw e}return data;
@@ -29,5 +29,5 @@ export async function flushAccount(){
 export function exportAccountDraft(){const blob=new Blob([JSON.stringify({version:'idrok-account-backup-1',savedAt:new Date().toISOString(),data:Object.fromEntries(Object.entries(values).map(([k,v])=>[k,JSON.parse(v)]))},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Idrok_hisob_zaxirasi.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 export async function fileBase64(blob:Blob){return new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('Fayl o‘qilmadi.'));reader.readAsDataURL(blob)})}
 export async function uploadAccountFile(file:File|Blob,name:string,kind='work',metadata:Record<string,unknown>={},id?:string){if(file.size>20*1024*1024)throw new Error('Fayl 20 MB dan oshmasin.');return api<FileInfo>('/api/files','POST',{name,kind,metadata,id,base64:await fileBase64(file)})}
-export async function getFileBlob(info:FileInfo){const r=await fetch((info.reviewOwner?'/api/admin/students/'+encodeURIComponent(info.reviewOwner)+'/files/':info.shared?'/api/shared/files/':'/api/files/')+info.id,{credentials:'same-origin'});if(!r.ok)throw new Error('Faylni ochib bo‘lmadi.');return new Blob([await r.arrayBuffer()],{type:info.mime})}
+export async function getFileBlob(info:FileInfo){const r=await fetch((info.reviewOwner?'/api/students/'+encodeURIComponent(info.reviewOwner)+'/files/':info.shared?'/api/shared/files/':'/api/files/')+info.id,{credentials:'same-origin'});if(!r.ok)throw new Error('Faylni ochib bo‘lmadi.');return new Blob([await r.arrayBuffer()],{type:info.mime})}
 export async function downloadAccountFile(info:FileInfo){const blob=await getFileBlob(info),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=info.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}

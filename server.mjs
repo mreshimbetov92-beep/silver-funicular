@@ -1,4 +1,5 @@
 import {createStudentMonitor,recordActivity} from './lib/student-monitor.mjs';
+import {createClassroomHandler} from './lib/classroom.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,12 +20,12 @@ const baseHeaders = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob: https://www.geogebra.org https://embed.kahoot.it https://www.desmos.com https://desmos.com https://phet.colorado.edu https://docs.google.com https://www.wolframcloud.com https://wolframcloud.com; font-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://www.overleaf.com/docs"
 };
 
-export function createAppServer(environment = process.env) {
+export function createAppServer(environment = process.env, accountOptions) {
   const port = Number(environment.PORT || 3000);
   // Use the configured public origin so HTTPS cookies and CSRF checks also work behind Render's proxy.
   const origin = new URL(environment.APP_ORIGIN || environment.RENDER_EXTERNAL_URL || `http://localhost:${port}`).origin;
-  const accounts=createAccounts(environment), handleWorkspace=createWorkspaceHandler(accounts,environment);
-  const handleShared=createSharedHandler(accounts),handleStudents=createStudentMonitor(accounts);
+  const accounts=createAccounts(environment,accountOptions), handleWorkspace=createWorkspaceHandler(accounts,environment);
+  const handleShared=createSharedHandler(accounts),handleStudents=createStudentMonitor(accounts),handleClassroom=createClassroomHandler(accounts);
   const handleLive=createLiveQuiz(accounts,environment),handleTex=createTexHandler(accounts,environment);
   const handleAI = createAIHandler(environment,fetch,request=>Promise.resolve(!!accounts.user(request)));
   const server=http.createServer(async (req, res) => {
@@ -36,6 +37,8 @@ export function createAppServer(environment = process.env) {
       const pathname = decodeURIComponent((req.url || '/').split('?')[0]);
       if (pathname === '/health') {
         if (!['GET', 'HEAD'].includes(req.method)) return send(405, '', { Allow: 'GET, HEAD' });
+        try{accounts.db.prepare('SELECT 1 AS ready').get()}
+        catch{return send(503,JSON.stringify({status:'database_unavailable'}),{'Content-Type':'application/json'})}
         return send(200, JSON.stringify({ status:'ok' }), { 'Content-Type':'application/json' });
       }
       if(pathname.startsWith('/api/')) {
@@ -60,7 +63,7 @@ export function createAppServer(environment = process.env) {
           ...(['POST','PUT'].includes(req.method) ? { body:Buffer.concat(chunks).toString('utf8') } : {})
         });
         const ip=environment.IDROK_TRUST_PROXY==='1' ? String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',')[0].trim() : req.socket.remoteAddress;
-        const result = pathname.startsWith('/api/auth/') ? await accounts.handle(request,ip) : pathname.startsWith('/api/admin/students') ? await handleStudents(request) : pathname==='/api/admin'||pathname.startsWith('/api/shared') ? await handleShared(request) : pathname==='/api/ai' ? await handleAI(request) : pathname==='/api/tex'||pathname==='/api/tex/check' ? await handleTex(request) : pathname==='/api/live'||pathname.startsWith('/api/live/') ? await handleLive(request) : await handleWorkspace(request);
+        const result = pathname.startsWith('/api/auth/') ? await accounts.handle(request,ip) : pathname.startsWith('/api/classroom')||pathname==='/api/admin/assignments' ? await handleClassroom(request) : pathname.startsWith('/api/admin/students')||pathname==='/api/students'||pathname.startsWith('/api/students/') ? await handleStudents(request) : pathname==='/api/admin'||pathname.startsWith('/api/shared') ? await handleShared(request) : pathname==='/api/ai' ? await handleAI(request) : pathname==='/api/tex'||pathname==='/api/tex/check' ? await handleTex(request) : pathname==='/api/live'||pathname.startsWith('/api/live/') ? await handleLive(request) : await handleWorkspace(request);
         if(req.method==='POST'&&pathname==='/api/ai'){try{const u=accounts.user(request);if(u){const input=JSON.parse(Buffer.concat(chunks).toString()||'{}'),output=await result.clone().json();recordActivity(accounts.db,u.id,'ai',String(input.question||'SI savoli').slice(0,160),{question:input.question,answer:output.answer||'',error:output.error||'',documentName:input.documentName||''})}}catch{/* Logging must not replace the provider's response. */}}
         return send(result.status, Buffer.from(await result.arrayBuffer()), Object.fromEntries(result.headers));
       }

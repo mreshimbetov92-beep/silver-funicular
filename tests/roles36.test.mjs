@@ -5,11 +5,14 @@ import {join} from 'node:path';
 import {scryptSync,randomBytes} from 'node:crypto';
 import {createAccounts} from '../lib/accounts.mjs';
 import {createAppServer} from '../server.mjs';
+import Libsql from 'libsql';
 
 const dir=await mkdtemp(join(tmpdir(),'idrok-roles-'));
 const origin='https://idrok-roles.example',env={IDROK_DATA_DIR:dir,APP_ORIGIN:origin};
 const password='Only-disposable-roles-test';let server,url;
-async function start(){server=createAppServer(env);await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port}
+// Native libSQL contract test; this is not a remote/cloud connectivity test.
+const options=process.argv.includes('--libsql')?{databaseFactory:()=>{const db=new Libsql(join(dir,'idrok.sqlite'));db.exec('PRAGMA foreign_keys=ON');return db}}:undefined;
+async function start(){server=createAppServer(env,options);await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port}
 async function stop(){server.closeAllConnections();await new Promise(r=>server.close(r))}
 async function call(path,method='GET',body,cookie,status=200,requestOrigin=origin){
  const r=await fetch(url+path,{method,headers:{Origin:requestOrigin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -18,7 +21,7 @@ async function call(path,method='GET',body,cookie,status=200,requestOrigin=origi
 const data=async(...args)=>(await call(...args)).json();
 async function register(email,role,teacherCode){const r=await call('/api/auth/register','POST',{email,role,teacherCode,name:email.split('@')[0],password});return {...await r.json(),cookie:r.headers.get('set-cookie').split(';')[0]}}
 try{
- const seed=createAccounts(env),salt=randomBytes(16).toString('hex');
+ const seed=createAccounts(env,options),salt=randomBytes(16).toString('hex');
  seed.db.prepare("UPDATE users SET password=? WHERE role='admin'").run(salt+':'+scryptSync(password,salt,64).toString('hex'));seed.close();
  await start();
  const login=await call('/api/auth/login','POST',{email:'mr.eshimbetov@gmail.com',password}),admin=login.headers.get('set-cookie').split(';')[0];

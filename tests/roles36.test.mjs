@@ -11,7 +11,13 @@ const dir=await mkdtemp(join(tmpdir(),'idrok-roles-'));
 const origin='https://idrok-roles.example',env={IDROK_DATA_DIR:dir,APP_ORIGIN:origin};
 const password='Only-disposable-roles-test';let server,url;
 // Native libSQL contract test; this is not a remote/cloud connectivity test.
-const options=process.argv.includes('--libsql')?{databaseFactory:()=>{const db=new Libsql(join(dir,'idrok.sqlite'));db.exec('PRAGMA foreign_keys=ON');return db}}:undefined;
+const options=process.argv.includes('--libsql')?{databaseFactory:()=>{
+ const db=new Libsql(join(dir,'idrok.sqlite'));db.exec('PRAGMA foreign_keys=ON');
+ // Turso Cloud normalizes the unquoted SQL keyword key to KEY in its schema.
+ // Reproduce that schema locally so API column names cannot silently change.
+ db.exec('CREATE TABLE IF NOT EXISTS states(user_id TEXT NOT NULL REFERENCES users(id),"KEY" TEXT NOT NULL,value TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(user_id,"KEY"))');
+ return db;
+}}:undefined;
 async function start(){server=createAppServer(env,options);await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port}
 async function stop(){server.closeAllConnections();await new Promise(r=>server.close(r))}
 async function call(path,method='GET',body,cookie,status=200,requestOrigin=origin){
@@ -42,6 +48,9 @@ try{
  await call('/api/state','PUT',{key:'idrok-demo-v1',revision:0,value:{xp:45,sessions:[{date:'2026-12-07',title:'Integral',total:3,correct:2,answers:[{selected:1,correct:true,question:{text:'Integral?',options:['A','B'],correct:1}}]}]}},assigned.cookie);
  await call('/api/state','PUT',{key:'idrok-model-v3',revision:0,value:{projects:[{title:'My project',submission:'My solution'}]}},assigned.cookie);
  await call('/api/state','PUT',{key:'idrok-fulltex-v1',revision:0,value:{source:'My TeX drawing',engine:'xelatex'}},assigned.cookie);
+ const loaded=(await data('/api/state','GET',undefined,assigned.cookie)).items;
+ assert.deepEqual(loaded.map(s=>s.key).sort(),['idrok-demo-v1','idrok-fulltex-v1','idrok-model-v3']);
+ assert(loaded.every(s=>Number.isInteger(s.revision)&&!Object.hasOwn(s,'KEY')));
  const file=await data('/api/files','POST',{name:'solution.txt',kind:'work',base64:Buffer.from('My student work').toString('base64')},assigned.cookie,201);
  await call('/api/works','POST',{title:'Saved solution',service:'other',url:'',notes:'My result',fileId:file.id,resultId:''},assigned.cookie);
  for(const c of [first.cookie,admin]){

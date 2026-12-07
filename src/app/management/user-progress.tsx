@@ -173,7 +173,7 @@ export default function UserProgress({
                       </td>
                       <td>
                         <span
-                          className={`pill ${session.correct / session.total >= 0.65 ? 'green' : 'orange'}`}
+                          className={`pill ${session.total && session.correct / session.total >= 0.65 ? 'green' : 'orange'}`}
                         >
                           {session.correct} / {session.total}
                         </span>
@@ -183,7 +183,7 @@ export default function UserProgress({
                           ? '—'
                           : `${Math.floor(session.durationSeconds / 60)}:${String(session.durationSeconds % 60).padStart(2, '0')}`}
                       </td>
-                      <td>+{session.xp}</td>
+                      <td>{session.xp > 0 ? `+${session.xp}` : '0'}</td>
                       <td>
                         <button
                           className="icon-button"
@@ -231,7 +231,7 @@ export default function UserProgress({
             <span>
               {review.correct} / {review.total}
             </span>
-            <span>+{review.xp} XP</span>
+            <span>{review.xp > 0 ? `+${review.xp} XP` : '0 XP'}</span>
             <span>{new Date(review.date).toLocaleString('uz-UZ')}</span>
           </div>
           <div className="attempt-review">

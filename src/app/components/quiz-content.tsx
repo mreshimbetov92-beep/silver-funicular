@@ -38,7 +38,7 @@ export default function QuizContent({
             <small>To‘g‘ri javob</small>
           </div>
           <div>
-            <strong>+{quiz.xp}</strong>
+            <strong>{quiz.xp > 0 ? `+${quiz.xp}` : '0'}</strong>
             <small>XP</small>
           </div>
           <div>

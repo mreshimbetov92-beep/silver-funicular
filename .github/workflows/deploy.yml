@@ -1,0 +1,86 @@
+name: Deploy Idrok
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: silver-funicular-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Test and build
+        run: |
+          if ! command -v initdb >/dev/null 2>&1; then
+            PG_DIR=$(find /usr/lib/postgresql -maxdepth 2 -name bin 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -z "$PG_DIR" ]; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq postgresql
+              PG_DIR=$(find /usr/lib/postgresql -maxdepth 2 -name bin | sort -V | tail -n 1)
+            fi
+            echo "PG_BIN=$PG_DIR" >> "$GITHUB_ENV"
+          fi
+          npm ci
+          npm run format:check
+          npm run build
+          npm test
+
+      - name: Upload and restart
+        env:
+          SSHPASS: ${{ secrets.PASSWORD }}
+          SSH_TARGET: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          APP_ENV: ${{ secrets.APP_ENV }}
+          MIGRATE_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+          APP_DIR: /var/www/silver-funicular
+        run: |
+          set -euo pipefail
+          test -n "$SSHPASS" && test -n "$APP_ENV"
+          command -v sshpass >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; }
+          remote() { sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -p "${SSH_PORT:-22}" "$SSH_TARGET" "$@"; }
+
+          remote "mkdir -p '$APP_DIR' && test -w '$APP_DIR' || { echo 'Deployment directory is not writable by the SSH user: $APP_DIR' >&2; exit 1; }"
+          tar -czf - dist lib migrations scripts server.mjs package.json package-lock.json |
+            remote "tar -xzf - -C '$APP_DIR'"
+          printf '%s\n' "$APP_ENV" |
+            remote "umask 077; cat > '$APP_DIR/.env.next'; mv '$APP_DIR/.env.next' '$APP_DIR/.env'"
+
+          remote "cd '$APP_DIR' && MIGRATE_DATABASE_URL='${MIGRATE_DATABASE_URL:-}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          npm ci --omit=dev --no-audit --no-fund
+          if [ -n "${MIGRATE_DATABASE_URL:-}" ]; then
+            DATABASE_URL="$MIGRATE_DATABASE_URL" node scripts/migrate.mjs
+          fi
+          if [ "$(id -u)" = 0 ]; then
+            systemctl restart silver-funicular
+          else
+            sudo -n systemctl restart silver-funicular
+          fi
+          port=$(node --env-file=.env -p 'process.env.PORT || 3000')
+          if ! curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health"; then
+            if [ "$(id -u)" = 0 ]; then
+              systemctl status silver-funicular --no-pager || true
+              journalctl -u silver-funicular -n 40 --no-pager || true
+            else
+              sudo -n systemctl status silver-funicular --no-pager || true
+              sudo -n journalctl -u silver-funicular -n 40 --no-pager || true
+            fi
+            exit 1
+          fi
+          REMOTE

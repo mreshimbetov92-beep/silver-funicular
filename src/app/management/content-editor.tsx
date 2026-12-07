@@ -52,6 +52,7 @@ export default function ContentEditor({
     test?.selectQuestions || test?.questionIds?.length ? 'selected' : 'all',
   );
   const [pool, setPool] = useState<ManagedQuestion[]>([]);
+  const [questionTopics, setQuestionTopics] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [more, setMore] = useState(false);
@@ -69,6 +70,13 @@ export default function ContentEditor({
         if (active) {
           setPool(data.questions);
           setMore(data.hasMore);
+          setQuestionTopics((current) => {
+            const next = { ...current };
+            for (const q of data.questions) {
+              next[q.id] = q.topic;
+            }
+            return next;
+          });
         }
       })
       .catch((error) => {
@@ -371,10 +379,14 @@ export default function ContentEditor({
                   aria-pressed={subjectIds.includes(subject.id)}
                   className={subjectIds.includes(subject.id) ? 'selected' : ''}
                   onClick={() => {
-                    setSubjectIds(
-                      subjectIds.includes(subject.id)
-                        ? subjectIds.filter((id) => id !== subject.id)
-                        : [...subjectIds, subject.id],
+                    const nextSubjectIds = subjectIds.includes(subject.id)
+                      ? subjectIds.filter((id) => id !== subject.id)
+                      : [...subjectIds, subject.id];
+                    setSubjectIds(nextSubjectIds);
+                    setQuestionIds((current) =>
+                      current.filter(
+                        (id) => !questionTopics[id] || nextSubjectIds.includes(questionTopics[id]),
+                      ),
                     );
                     setPage(0);
                   }}

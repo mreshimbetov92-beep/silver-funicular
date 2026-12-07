@@ -815,6 +815,277 @@ test('production API with real PostgreSQL', async (t) => {
         await new Promise((resolve) => unavailable.close(resolve));
       }
     });
+    await t.test(
+      'retaking tests prevents repeat XP, preserves mastery, rotates subjects and restricts session endpoints',
+      async () => {
+        const wrongAnswers = async (testId) => {
+          const started = await request('/api/quizzes', 'POST', { testId }, secondCookie);
+          assert.equal(started.status, 201);
+          const quiz = await started.json();
+          const asked = [];
+          let current = quiz.question;
+          let finalData;
+          for (let index = 0; index < quiz.total; index++) {
+            asked.push(current.id);
+            const answer = (
+              await owner.query('SELECT correct FROM questions WHERE id=$1', [current.id])
+            ).rows[0];
+            const res = await request(
+              `/api/quizzes/${quiz.id}/answers`,
+              'POST',
+              { questionId: current.id, selected: (answer.correct + 1) % 4 },
+              secondCookie,
+            );
+            assert.equal(res.status, 200);
+            const data = await res.json();
+            if (index === quiz.total - 1) {
+              finalData = data;
+            } else {
+              current = data.nextQuestion;
+            }
+          }
+          return { quizId: quiz.id, asked, data: finalData };
+        };
+        const rightAnswers = async (testId, startedResponse) => {
+          const started =
+            startedResponse || (await request('/api/quizzes', 'POST', { testId }, secondCookie));
+          assert.equal(started.status, 201);
+          const quiz = await started.json();
+          const asked = [];
+          const topics = new Set();
+          let current = quiz.question;
+          let finalData;
+          for (let index = 0; index < quiz.total; index++) {
+            asked.push(current.id);
+            topics.add(current.topic);
+            const answer = (
+              await owner.query('SELECT correct FROM questions WHERE id=$1', [current.id])
+            ).rows[0];
+            const res = await request(
+              `/api/quizzes/${quiz.id}/answers`,
+              'POST',
+              { questionId: current.id, selected: answer.correct },
+              secondCookie,
+            );
+            assert.equal(res.status, 200);
+            const data = await res.json();
+            if (index === quiz.total - 1) {
+              finalData = data;
+            } else {
+              current = data.nextQuestion;
+            }
+          }
+          return { quizId: quiz.id, asked, topics, data: finalData };
+        };
+
+        const fractionsId = '00000000-0000-4000-8000-000000000003';
+        const algebraId = '00000000-0000-4000-8000-000000000002';
+        const diagnosticId = '00000000-0000-4000-8000-000000000001';
+
+        const failRun = await wrongAnswers(fractionsId);
+        assert.equal(failRun.data.xp, 12);
+        assert.equal(failRun.data.profile.xp, 12);
+        assert.equal(failRun.data.profile.mastery.fractions, 0);
+
+        const retakeFractions = await rightAnswers(fractionsId);
+        assert.equal(retakeFractions.data.xp, 0);
+        assert.equal(retakeFractions.data.profile.xp, 12);
+        assert.equal(retakeFractions.data.profile.mastery.fractions, 100);
+        assert.equal(retakeFractions.asked.filter((id) => !failRun.asked.includes(id)).length, 5);
+
+        const concurrentA = await request(
+          '/api/quizzes',
+          'POST',
+          { testId: algebraId },
+          secondCookie,
+        );
+        const concurrentB = await request(
+          '/api/quizzes',
+          'POST',
+          { testId: algebraId },
+          secondCookie,
+        );
+        const firstAlgebra = await rightAnswers(algebraId, concurrentA);
+        assert.equal(firstAlgebra.data.xp, 60);
+        assert.equal(firstAlgebra.data.profile.xp, 72);
+        assert.equal(firstAlgebra.data.profile.mastery.algebra, 100);
+
+        const secondAlgebra = await rightAnswers(algebraId, concurrentB);
+        assert.equal(secondAlgebra.data.xp, 0);
+        assert.equal(secondAlgebra.data.profile.xp, 72);
+        assert.equal(secondAlgebra.data.profile.mastery.algebra, 100);
+
+        const firstDiag = await wrongAnswers(diagnosticId);
+        assert.equal(firstDiag.data.xp, 16);
+        assert.equal(firstDiag.data.profile.xp, 88);
+        assert.equal(firstDiag.data.profile.mastery.algebra, 100);
+
+        const retakeDiag = await rightAnswers(diagnosticId);
+        assert.equal(retakeDiag.data.xp, 0);
+        assert.equal(retakeDiag.data.profile.xp, 88);
+        assert.equal(retakeDiag.data.profile.mastery.algebra, 100);
+
+        const multiTest = await request(
+          '/api/admin/tests',
+          'POST',
+          {
+            name: 'Mixed practice',
+            mode: 'practice',
+            questionCount: 4,
+            minutes: 5,
+            published: true,
+            position: 20,
+            subjectIds: ['algebra', 'geometry'],
+            questionIds: [],
+          },
+          adminCookie,
+        );
+        assert.equal(multiTest.status, 201);
+        const multiTestId = (await multiTest.json()).id;
+        const multiFirst = await rightAnswers(multiTestId);
+        assert(multiFirst.topics.has('algebra'));
+        assert(multiFirst.topics.has('geometry'));
+        assert.equal(multiFirst.data.xp, 40);
+        assert.equal(multiFirst.data.profile.xp, 128);
+        assert.equal(multiFirst.data.profile.mastery.algebra, 100);
+        assert.equal(multiFirst.data.profile.mastery.geometry, 50);
+        const multiRetake = await rightAnswers(multiTestId);
+        assert.equal(multiRetake.data.xp, 0);
+        assert.equal(multiRetake.data.profile.xp, 128);
+        assert.equal(
+          (await request(`/api/admin/tests/${multiTestId}`, 'DELETE', undefined, adminCookie))
+            .status,
+          200,
+        );
+
+        const customSubject = await request(
+          '/api/admin/subjects',
+          'POST',
+          {
+            name: 'Test fan',
+            subtitle: 'test yun',
+            symbol: 'x',
+            color: 'purple',
+            time: 10,
+            theory: ['Lesson'],
+            example: '',
+            published: true,
+            position: 30,
+          },
+          adminCookie,
+        );
+        assert.equal(customSubject.status, 201);
+        const customSubjectId = (await customSubject.json()).id;
+        for (let index = 0; index < 2; index++) {
+          const createdQuestion = await request(
+            '/api/admin/questions',
+            'POST',
+            {
+              topic: customSubjectId,
+              level: 1,
+              text: `Custom question ${index}`,
+              options: ['A', 'B'],
+              correct: 0,
+              explanation: '',
+              published: true,
+            },
+            adminCookie,
+          );
+          assert.equal(createdQuestion.status, 201);
+        }
+        const customTest = await request(
+          '/api/admin/tests',
+          'POST',
+          {
+            name: 'Custom practice',
+            mode: 'practice',
+            questionCount: 2,
+            minutes: 5,
+            published: true,
+            position: 30,
+            subjectIds: [customSubjectId],
+            questionIds: [],
+          },
+          adminCookie,
+        );
+        assert.equal(customTest.status, 201);
+        const customTestId = (await customTest.json()).id;
+        const customComplete = await rightAnswers(customTestId);
+        assert.equal(customComplete.data.xp, 20);
+        assert.equal(customComplete.data.profile.mastery[customSubjectId], 100);
+        const customRetake = await rightAnswers(customTestId);
+        assert.equal(customRetake.data.xp, 0);
+        assert.equal(customRetake.data.profile.mastery[customSubjectId], 100);
+        assert.equal(
+          (await request(`/api/admin/tests/${customTestId}`, 'DELETE', undefined, adminCookie))
+            .status,
+          200,
+        );
+        assert.equal(
+          (
+            await request(
+              `/api/admin/subjects/${customSubjectId}`,
+              'DELETE',
+              undefined,
+              adminCookie,
+            )
+          ).status,
+          200,
+        );
+
+        const currentSettings = (
+          await (await request('/api/admin/settings', 'GET', undefined, adminCookie)).json()
+        ).settings;
+        assert.equal(
+          (
+            await request(
+              '/api/admin/settings',
+              'PATCH',
+              { ...currentSettings, correctXp: 5, incorrectXp: 10 },
+              adminCookie,
+            )
+          ).status,
+          400,
+        );
+        assert.equal(
+          (
+            await request(
+              '/api/admin/settings',
+              'PATCH',
+              { ...currentSettings, levelNames: ['Bir', 'Bir ', 'Uch'] },
+              adminCookie,
+            )
+          ).status,
+          400,
+        );
+        assert.equal(
+          (
+            await request(
+              `/api/admin/users/${studentId}/sessions/${failRun.quizId}`,
+              'DELETE',
+              undefined,
+              adminCookie,
+            )
+          ).status,
+          405,
+        );
+        assert.equal(
+          (
+            await request(
+              `/api/admin/users/${studentId}/sessions/${failRun.quizId}`,
+              'PATCH',
+              { role: 'admin' },
+              adminCookie,
+            )
+          ).status,
+          405,
+        );
+        assert.equal(
+          (await request(`/api/admin/users/${studentId}`, 'GET', undefined, adminCookie)).status,
+          200,
+        );
+      },
+    );
     await t.test('deleted catalog content stays empty after rerunning migrations', async () => {
       const subjects = (
         await (await request('/api/admin/subjects', 'GET', undefined, adminCookie)).json()

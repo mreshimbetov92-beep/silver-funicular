@@ -15,6 +15,14 @@ export default function SiteSettingsForm({
 }) {
   const [draft, setDraft] = useState(settings);
   const [goals, setGoals] = useState(settings.dailyGoals.join(', '));
+  const [numericDraft, setNumericDraft] = useState<Record<string, string>>({
+    correctXp: String(settings.correctXp),
+    incorrectXp: String(settings.incorrectXp),
+    masteryGain: String(settings.masteryGain),
+    masteryLoss: String(settings.masteryLoss),
+    intermediateThreshold: String(settings.intermediateThreshold),
+    advancedThreshold: String(settings.advancedThreshold),
+  });
   const fields = [
     ['name', 'Sayt nomi'],
     ['tagline', 'Shior'],
@@ -34,7 +42,16 @@ export default function SiteSettingsForm({
       className="panel site-settings editor-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave({ ...draft, dailyGoals: goals.split(',').map((value) => Number(value.trim())) });
+        onSave({
+          ...draft,
+          dailyGoals: goals.split(',').map((value) => Number(value.trim())),
+          correctXp: Number(numericDraft.correctXp),
+          incorrectXp: Number(numericDraft.incorrectXp),
+          masteryGain: Number(numericDraft.masteryGain),
+          masteryLoss: Number(numericDraft.masteryLoss),
+          intermediateThreshold: Number(numericDraft.intermediateThreshold),
+          advancedThreshold: Number(numericDraft.advancedThreshold),
+        });
       }}
     >
       {error && (
@@ -50,7 +67,7 @@ export default function SiteSettingsForm({
               {label}
               <input
                 required={key === 'name' || key === 'heroTitle'}
-                maxLength={key === 'heroDescription' ? 1000 : 200}
+                maxLength={key === 'name' ? 40 : key === 'heroDescription' ? 1000 : 200}
                 value={draft[key]}
                 onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
               />
@@ -97,8 +114,10 @@ export default function SiteSettingsForm({
               <input
                 required
                 inputMode="numeric"
-                value={draft[key]}
-                onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })}
+                value={numericDraft[key]}
+                onChange={(event) =>
+                  setNumericDraft({ ...numericDraft, [key]: event.target.value })
+                }
               />
             </label>
           ))}

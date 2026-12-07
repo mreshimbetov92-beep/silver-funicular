@@ -295,6 +295,12 @@ export default function Dashboard({
   const currentLesson = subjects.find((subject) => subject.id === lesson);
   const lessonTest = currentLesson
     ? catalog.tests.find(
+        (test) =>
+          test.mode === 'practice' &&
+          test.subjectIds.length === 1 &&
+          test.subjectIds[0] === currentLesson.id,
+      ) ||
+      catalog.tests.find(
         (test) => test.subjectIds.includes(currentLesson.id) && test.mode === 'practice',
       )
     : null;
@@ -314,7 +320,7 @@ export default function Dashboard({
         <div className={`topic-art ${subject.color}`}>
           <span>{subject.symbol}</span>
           <div className="art-ring" />
-          <span className="topic-tag">{subject.subtitle}</span>
+          {subject.subtitle && <span className="topic-tag">{subject.subtitle}</span>}
         </div>
         <div className="topic-body">
           <div className="topic-meta">
@@ -372,7 +378,7 @@ export default function Dashboard({
                     {session.correct} / {session.total}
                   </span>
                 </td>
-                <td>+{session.xp}</td>
+                <td>{session.xp > 0 ? `+${session.xp}` : '0'}</td>
               </tr>
             ))}
           </tbody>

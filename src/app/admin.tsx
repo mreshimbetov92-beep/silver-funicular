@@ -427,7 +427,10 @@ export default function AdminPanel({
                       <button
                         className="icon-button"
                         aria-label="Qidiruvni tozalash"
-                        onClick={() => setQuery('')}
+                        onClick={() => {
+                          setQuery('');
+                          setPage(0);
+                        }}
                       >
                         <X size={14} />
                       </button>
@@ -677,6 +680,7 @@ export default function AdminPanel({
       {editor &&
         (editor.entity === 'users' ? (
           <UserEditor
+            key={editor.item?.id || 'new-user'}
             account={editor.item}
             selfId={user.id}
             busy={busy}
@@ -686,6 +690,7 @@ export default function AdminPanel({
           />
         ) : (
           <ContentEditor
+            key={editor.item?.id || `new-${editor.entity}`}
             entity={editor.entity}
             item={editor.item}
             subjects={subjects}

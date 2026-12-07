@@ -34,6 +34,8 @@ jobs:
               sudo apt-get install -y -qq postgresql
               PG_DIR=$(find /usr/lib/postgresql -maxdepth 2 -name bin | sort -V | tail -n 1)
             fi
+            export PATH="$PG_DIR:$PATH"
+            echo "$PG_DIR" >> "$GITHUB_PATH"
             echo "PG_BIN=$PG_DIR" >> "$GITHUB_ENV"
           fi
           npm ci
@@ -63,6 +65,8 @@ jobs:
 
           remote "cd '$APP_DIR' && MIGRATE_DATABASE_URL='${MIGRATE_DATABASE_URL:-}' bash -s" <<'REMOTE'
           set -euo pipefail
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
           npm ci --omit=dev --no-audit --no-fund
           if [ -n "${MIGRATE_DATABASE_URL:-}" ]; then
             DATABASE_URL="$MIGRATE_DATABASE_URL" node scripts/migrate.mjs
